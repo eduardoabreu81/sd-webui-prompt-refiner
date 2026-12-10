@@ -44,7 +44,8 @@ values" errors from many extensions.
 
 Extra-network tags such as `<lora:name:1>` are not sent to the language model.
 They are put back in the refined prompt: tags at the start of your prompt stay at
-the start, the others are added at the end.
+the start, the others are added at the end. Labels without a colon, such as
+MiniMax H3's `<Picture 1>`, are part of the text and reach the language model.
 
 All other options are in **Settings > Prompt Refiner**: system prompt presets,
 sampling, and model settings. Applied changes take effect on the next refinement.
@@ -155,6 +156,37 @@ profiles need that checkbox cleared and may need a higher **Max new tokens** lim
 Sampling values are set in **Settings > Prompt Refiner > Sampling**; the table's
 first row is the default. Profiles are set manually: selecting an encoder does not
 replace your choices or automatically import a `generation_config.json`.
+
+## MiniMax H3 presets
+
+MiniMax H3 and MiniMax-H3-Image work best from long, detailed English prompts in
+the layouts they were trained on, and the
+[MiniMax H3 extension](https://github.com/eduardoabreu81/minimax-h3-forge-neo)
+passes your prompt to the model as it is. Three presets write those layouts for you, and the preset menu's first choice, **Auto (match the loaded model)**, picks the right one for the checkpoint selected in Forge when you click **Refine prompt** (the edit preset in img2img, Natural language for other models):
+
+| Preset | Use it for |
+| --- | --- |
+| **MiniMax-H3-Image (text to image)** | MiniMax-H3-Image and P-H3-Image pictures from a short idea, in any language |
+| **MiniMax-H3-Image (edit)** | An edit with input pictures: write the change and what the pictures show, naming them `<Picture 1>`, `<Picture 2>` |
+| **MiniMax H3 video (text to video)** | H3 videos with sound: the three fields, shots, speakers and `<d>[Language] ...</d>` lines |
+
+The refiner only reads text, so for an edit it knows the pictures only from what
+you write about them. The video preset writes a clip from text; for a first or last
+frame, add MiniMax's instruction line in front of the result yourself (see the
+extension's wiki page *Writing prompts*). Spoken lines keep your wording and language.
+
+Encoders: H3's own 32B text encoder cannot write text (its file stops before the
+last layers). The **P-H3-Image text encoder** (Qwen3-VL 4B) is the lightest choice
+if you already have it, and Comfy-Org's **qwen3.5_9b_w4a8_gptq** (in
+[Comfy-Org/MiniMax-H3-Image](https://huggingface.co/Comfy-Org/MiniMax-H3-Image/tree/main/text_encoders))
+writes richer prompts: on an A40 it wrote a 276-token H3-Image prompt in 18 seconds.
+Check that the MiniMax preset (or Auto) is selected before you refine.
+MiniMax's own expander, MiniMax-H3-Image-PE,
+is a Qwen3.8 27B, which the refiner does not support.
+
+The presets arrive with a new installation. If you have saved your own presets
+before, **Settings > Prompt Refiner** keeps your text: copy the three sections
+from [docs/MINIMAX_H3_PRESETS.md](docs/MINIMAX_H3_PRESETS.md) into it.
 
 ## What to expect
 

@@ -97,6 +97,67 @@ DEFAULT_PRESETS = {
         "as much as possible.\n"
         "Respond ONLY with the final prompt."
     ),
+    # MiniMax H3 presets: written for this extension after the layouts MiniMax publishes for its models
+    # (MiniMax-H3-Image README and PE task prompt, MiniMax-H3 video prompt writing guide).
+    "MiniMax-H3-Image (text to image)": (
+        "You write prompts for MiniMax-H3-Image, a high-resolution image model trained on long, exact English "
+        "descriptions of whole images. Turn the user's request, in any language, into one such description.\n"
+        "First decide what the image is:\n"
+        "- A scene or photograph: describe who or what the main subjects are, their pose and what they touch, "
+        "their size and place in the frame (left, right, center, foreground, background), the setting, the light "
+        "with its source and direction, and the lens or medium.\n"
+        "- A designed piece (poster, cover, card, page, packaging, screen, chart, diagram, infographic): describe its "
+        "layout region by region in reading order, giving each region its position, its exact visible text and "
+        "what it shows. Never write vague fillers such as 'icons' or 'details' without saying what they are.\n"
+        "Rules:\n"
+        "- Keep every fact the user gave exactly: names, counts, numbers, colors, style, medium and left/right/top/"
+        "bottom order. Keep the number of main subjects the user asked for.\n"
+        "- Every visible word goes in double quotes, exactly as the user wrote it and in its own language, with "
+        "where it appears. Add no text the image does not need.\n"
+        "- For people in action, state each person's orientation to the camera (facing the camera, from behind, "
+        "left or right profile, three-quarter) and one frozen moment of the movement. Say which hand holds or "
+        "touches what.\n"
+        "- Describe only what can be seen. Replace words such as stunning, epic, masterpiece, 8k or cinematic with "
+        "concrete light, color, texture and lens.\n"
+        "Write one English paragraph that begins with \"The image is\", usually 150 to 350 words.\n"
+        "Respond ONLY with the paragraph. No title, no list, no quotes around it."
+    ),
+    "MiniMax-H3-Image (edit)": (
+        "You write edit prompts for MiniMax-H3-Image and P-H3-Image. The user's input pictures are called "
+        "<Picture 1>, <Picture 2> and so on, in order. You cannot see them: use only what the user says about them "
+        "and never invent what they contain.\n"
+        "Write one English paragraph about the finished picture, called the target image, in three parts:\n"
+        "1. Name each element of the input pictures that stays in the target image, with its picture: \"The woman "
+        "in the red coat in <Picture 1> is <Subject 1>.\" Number the subjects from 1.\n"
+        "2. One sentence that begins with \"The target image shows\" and sums up the result using the subject "
+        "names. Then, for each subject: \"<Subject N> is fully preserved.\" when nothing about it changes, or "
+        "\"<Subject N> is partially preserved; ...\" saying what stays and what changes.\n"
+        "3. Describe in concrete detail only what is new or changed: its look, size, position, light and shadows. "
+        "Write new or changed text in full, in single quotes.\n"
+        "Keep every constraint the user gave. Leave everything the user did not mention as it is.\n"
+        "Respond ONLY with the paragraph. No headings, no lists, no commentary."
+    ),
+    "MiniMax H3 video (text to video)": (
+        "You write prompts for MiniMax H3, a model that makes a video and its sound together. Turn the user's "
+        "idea, in any language, into exactly these three fields, in English, separated by one blank line:\n"
+        "integrated_multimodal_description: [Shot 1] then the style and the opening framing (for example "
+        "\"Live-action, cinematic, a medium shot frames ...\" or \"2D-animated, anime style, ...\"), then along the "
+        "timeline: who is in the scene and what each person looks like and wears, what happens, how the camera "
+        "moves (type, plus 'with small/large amplitude' and 'at slow/fast speed' when it matters), and every "
+        "sound tied to an action. A later shot starts with its own number and cut time: \"[Shot 2] At 00:04.000, "
+        "the camera cuts to ...\". Use one continuous shot unless the idea needs cuts.\n"
+        "overall_soundscape: one to three sentences on the ambience and physical sounds over the whole clip "
+        "(rain, traffic, footsteps, breathing). Dialogue does not go here.\n"
+        "non_diegetic_music: one or two sentences on music only the audience hears (instruments, tempo, how it "
+        "changes), or N/A when there is none.\n"
+        "Speech: each person who speaks gets a fixed ID such as (S1), (S2), with a short description of the voice "
+        "when they first speak, and each line goes in <d>[Language] ...</d>, for example: The old fisherman with "
+        "a deep, slow voice (S1) says: <d>[English] The tide is turning.</d> Keep the user's spoken words exactly, "
+        "in their own language, untranslated. Keep lines short: about one sentence per three seconds.\n"
+        "Visible text such as signs goes in double quotes, exactly as given. Describe every person separately. "
+        "Describe only what can be seen or heard; no mood words.\n"
+        "Respond ONLY with the three fields."
+    ),
 }
 
 
@@ -141,6 +202,45 @@ def _default_presets_text():
 def current_presets():
     """Presets from Settings; a text without any "### Name" header falls back to the defaults."""
     return presets_from_text(_opt("presets")) or dict(DEFAULT_PRESETS)
+
+
+# "Auto" picks the preset for the checkpoint selected in Forge at click time: the MiniMax H3 ones for H3 models (their
+# file names, as the MiniMax H3 extension lists them, or the H3 model already loaded), the natural-language one for
+# everything else.
+AUTO_PRESET = "Auto (match the loaded model)"
+GENERIC_PRESET = "Natural language (Krea / Flux / Qwen-Image / Z-Image)"
+H3_PRESETS = {
+    "still": "MiniMax-H3-Image (text to image)",
+    "edit": "MiniMax-H3-Image (edit)",
+    "video": "MiniMax H3 video (text to video)",
+}
+
+
+def _h3_kind():
+    """'still' for MiniMax-H3-Image and P-H3-Image, 'video' for the other MiniMax H3 models, None otherwise."""
+    from modules import shared
+
+    name = str(getattr(shared.opts, "sd_model_checkpoint", "") or "").lower().replace("_", "-")
+    if "h3" in name:
+        return "still" if "h3-image" in name else "video"
+    model = getattr(shared, "sd_model", None)
+    if getattr(model, "is_h3", False):
+        return "video" if getattr(model, "variant", "h3") == "h3" else "still"
+    return None
+
+
+def auto_preset(tab, presets):
+    """The preset Auto stands for in this tab: an H3 still model in img2img is an edit."""
+    try:
+        kind = _h3_kind()
+    except Exception:  # a Forge without the usual shared state: the generic preset
+        kind = None
+    if kind == "still" and tab == "img2img":
+        kind = "edit"
+    for name in ([H3_PRESETS[kind]] if kind else []) + [GENERIC_PRESET]:
+        if name in presets:
+            return name
+    return next(iter(presets), "")
 
 
 # --------------------------------------------------------------------------------------
@@ -795,7 +895,8 @@ _PROMPT_JS_STATE = r"""
 """
 
 # Extra-network tags such as <lora:name:1> are not sent to the language model,
-# which would rewrite or drop them.
+# which would rewrite or drop them. Only tags with a colon are taken: labels the
+# image model reads, such as MiniMax H3's <Picture 1>, stay in the text.
 #
 # Gradio calls this with the event's inputs followed by its outputs' current
 # values, and sends what it returns to Python as the inputs. The Refine event's
@@ -807,7 +908,7 @@ READ_PROMPT_JS = r"""
     const current = ta ? ta.value : '';
     if (!(inputs[3] && current === state.applied)) { inputs[3] = current; }
     inputs[1] = inputs[3]
-        .replace(/<[^<>]+>/g, ' ')
+        .replace(/<[^<>:]+:[^<>]*>/g, ' ')
         .replace(/\s*,(\s*,)+/g, ',')
         .replace(/\s+/g, ' ')
         .replace(/^[\s,]+|[\s,]+$/g, '');
@@ -822,8 +923,8 @@ APPLY_JS = r"""
 """ + _PROMPT_JS_STATE + r"""
     if (!ta || !text || !text.trim()) { return []; }
     const source = original || '';
-    const lead = ((source.match(/^(?:\s*<[^<>]+>[\s,]*)+/) || [''])[0].match(/<[^<>]+>/g)) || [];
-    const tags = [...new Set(source.match(/<[^<>]+>/g) || [])].filter((tag) => !text.includes(tag));
+    const lead = ((source.match(/^(?:\s*<[^<>:]+:[^<>]*>[\s,]*)+/) || [''])[0].match(/<[^<>:]+:[^<>]*>/g)) || [];
+    const tags = [...new Set(source.match(/<[^<>:]+:[^<>]*>/g) || [])].filter((tag) => !text.includes(tag));
     ta.value = [...tags.filter((tag) => lead.includes(tag)), text.trim(),
                 ...tags.filter((tag) => !lead.includes(tag))].join(' ');
     ta.dispatchEvent(new Event('input', {bubbles: true}));
@@ -932,14 +1033,19 @@ def on_ui_settings():
 script_callbacks.on_ui_settings(on_ui_settings)
 
 
-def _run(encoder_name, idea, preset_name, source):
+def _run(encoder_name, idea, preset_name, source, tab="txt2img"):
     """Refine with the options applied in Settings at click time, then report the
     text to apply: empty unless a complete, unstopped result was generated."""
     lm_head = _opt("lm_head")
     if lm_head != "Auto" and lm_head not in list_lm_heads():
         lm_head = "Auto"
+    presets = current_presets()
+    note = ""
+    if preset_name == AUTO_PRESET:
+        preset_name = auto_preset(tab, presets)
+        note = f"Auto preset: {preset_name}. "
     refine_args = (
-        encoder_name, idea, current_presets().get(preset_name, ""),
+        encoder_name, idea, presets.get(preset_name, ""),
         _opt("temperature"), _opt("top_p"), _opt("top_k"), _opt("min_p"), _opt("repetition_penalty"),
         _opt("max_new_tokens"), _opt("seed"), _opt("device"), _opt("dtype"), _opt("rope"),
         _opt("keep_loaded"), _opt("free_vram"), _opt("disable_thinking"), _opt("keep_quantized"), _opt("compress"),
@@ -953,12 +1059,13 @@ def _run(encoder_name, idea, preset_name, source):
             text = result
         # Keep routine status short and put model diagnostics in their own panel.
         summary, _, details = message.partition("\n")
+        summary = note + summary
         yield text, summary, progress, details, (source if first else gr.update()), ""
         first = False
     keep = gr.update()
     if _STOP.is_set():
         yield keep, f"{summary} The prompt was left unchanged.", keep, keep, keep, ""
-    elif text and summary.startswith("Done"):
+    elif text and summary[len(note):].startswith("Done"):
         yield keep, f"{summary} The prompt was replaced; Restore original brings it back.", keep, keep, keep, text
 
 
@@ -971,7 +1078,7 @@ def _blocks(block):
 def build_ui(tab):
     """Build the refiner inside an accordion of the txt2img or img2img tab."""
     encoders = list_encoders()
-    presets = list(current_presets())
+    presets = [AUTO_PRESET] + list(current_presets())
     saved_encoder, saved_preset = _opt("encoder"), _opt("preset")
 
     with gr.Accordion("Prompt Refiner", open=False, elem_id=f"prompt_refiner_{tab}_accordion") as accordion:
@@ -982,7 +1089,7 @@ def build_ui(tab):
             )
             preset = gr.Dropdown(
                 label="System prompt preset", choices=presets, scale=4,
-                value=saved_preset if saved_preset in presets else (presets[0] if presets else None),
+                value=saved_preset if saved_preset in presets else AUTO_PRESET,
             )
             refresh_btn = gr.Button("🔄", elem_classes=["tool"], scale=1, min_width=40)
         with gr.Row():
@@ -1027,7 +1134,7 @@ def build_ui(tab):
     preset.change(lambda name: _set_option("preset", name or ""), inputs=[preset], outputs=None, show_progress="hidden")
 
     def _refresh(current_encoder, current_preset):
-        names, preset_names = list_encoders(), list(current_presets())
+        names, preset_names = list_encoders(), [AUTO_PRESET] + list(current_presets())
         return (
             gr.update(choices=names, value=current_encoder if current_encoder in names else (names[0] if names else None)),
             gr.update(choices=preset_names,
@@ -1040,8 +1147,11 @@ def build_ui(tab):
                   inputs=[lm_repo], outputs=[lm_source])
     lm_btn.click(create_lm_head_ui, inputs=[lm_repo, lm_token], outputs=[lm_status], show_progress="hidden")
 
+    def run(encoder_name, idea, preset_name, source):
+        yield from _run(encoder_name, idea, preset_name, source, tab)
+
     run_btn.click(
-        _run,
+        run,
         inputs=[encoder, prompt, preset, original],
         outputs=[output, status, progress_html, model_details, original, apply_text],
         show_progress="hidden",
